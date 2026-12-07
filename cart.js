@@ -385,7 +385,7 @@ function copyCartToClipboard() {
     });
     
     message += `\n *Итого: ${total} мнт*`;
-    message += `\n\n Для оформления заказа: @akumatsu`;
+    // message += `\n\n Для оформления заказа: @akumatsu`;
     
     navigator.clipboard.writeText(message).then(() => {
         showNotification('✅ Состав корзины скопирован!');
