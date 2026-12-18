@@ -7,6 +7,12 @@ const GENDER_CATEGORIES = [
     'Детское'
 ];
 
+// НОВОЕ: КАТЕГОРИИ, ГДЕ НУЖЕН ВЫБОР ТИПА (Рамка / Фон)
+const TYPE_CATEGORIES = [
+    'ФоныиРамки'
+];
+
+
 // Функция для декодирования URL-кодировки (например, %D0%9A -> К)
 function decodeCategory(str) {
     try {
@@ -42,6 +48,11 @@ function needsGenderSelection(category) {
     return GENDER_CATEGORIES.includes(category);
 }
 
+// Функция для проверки, нужен ли выбор типа (Рамка/Фон)
+function needsTypeSelection(category) {
+    return TYPE_CATEGORIES.includes(category);
+}
+
 // Функция для добавления товара в корзину
 function addToCart(title, price, img) {
     const cart = getCart();
@@ -55,9 +66,10 @@ function addToCart(title, price, img) {
     // Ищем существующий товар
     let existingItem = cart.find(item => item.id === itemId);
     
-    if (existingItem) {
+        if (existingItem) {
         existingItem.quantity += 1;
     } else {
+        const needsType = needsTypeSelection(cleanCategory);
         cart.push({
             id: itemId,
             title: title,
@@ -66,6 +78,8 @@ function addToCart(title, price, img) {
             category: cleanCategory,
             needsGender: needsGender,
             gender: needsGender ? 'Не выбран' : null,
+            needsType: needsType,
+            type: needsType ? 'Не выбран' : null,
             quantity: 1
         });
     }
@@ -96,6 +110,19 @@ function updateGender(itemId, newGender) {
         saveCart(cart);
         renderCart();
         showNotification(`👤 Пол для "${item.title}" изменен на ${newGender}`);
+    }
+}
+
+// Функция для изменения типа товара (Рамка/Фон) в корзине
+function updateType(itemId, newType) {
+    const cart = getCart();
+    const item = cart.find(item => item.id === itemId);
+    
+    if (item && item.needsType) {
+        item.type = newType;
+        saveCart(cart);
+        renderCart();
+        showNotification(`🎨 Тип для "${item.title}" изменен на ${newType}`);
     }
 }
 
@@ -212,31 +239,41 @@ function showNotification(message) {
     }, 2000);
 }
 
-// Функция для исправления старых товаров в корзине (добавляет поле needsGender)
-function fixOldCartItems() {
-    let cart = getCart();
-    let changed = false;
-    
-    cart = cart.map(item => {
-        // Если у товара нет поля needsGender, определяем его по категории
-        if (item.needsGender === undefined) {
+    function fixOldCartItems() {
+        let cart = getCart();
+        let changed = false;
+        
+        cart = cart.map(item => {
             // Декодируем категорию, если она закодирована
             const cleanCategory = item.category ? decodeCategory(item.category) : '';
-            item.needsGender = GENDER_CATEGORIES.includes(cleanCategory);
-            item.category = cleanCategory;
-            if (item.needsGender && !item.gender) {
-                item.gender = 'Не выбран';
+            
+            // Пол
+            if (item.needsGender === undefined) {
+                item.needsGender = GENDER_CATEGORIES.includes(cleanCategory);
+                item.category = cleanCategory;
+                if (item.needsGender && !item.gender) {
+                    item.gender = 'Не выбран';
+                }
+                changed = true;
             }
-            changed = true;
+            
+            // НОВОЕ: тип (Рамка/Фон)
+            if (item.needsType === undefined) {
+                item.needsType = TYPE_CATEGORIES.includes(cleanCategory);
+                if (item.needsType && !item.type) {
+                    item.type = 'Не выбран';
+                }
+                changed = true;
+            }
+            
+            return item;
+        });
+        
+        if (changed) {
+            saveCart(cart);
+            console.log('✅ Старые товары в корзине исправлены');
         }
-        return item;
-    });
-    
-    if (changed) {
-        saveCart(cart);
-        console.log('✅ Старые товары в корзине исправлены');
     }
-}
 
 // Функция для отображения корзины на странице cart.html
 function renderCart() {
@@ -290,12 +327,30 @@ function renderCart() {
                 </div>
             `;
         }
+
+        // НОВОЕ: выбор типа (Рамка/Фон)
+        let typeHtml = '';
+        if (item.needsType === true) {
+            typeHtml = `
+                <div class="cart-item-type-select">
+                    <label class="type-option-cart">
+                        <input type="radio" name="type_${item.id}" value="Рамка" ${item.type === 'Рамка' ? 'checked' : ''}>
+                        <span> Рамка</span>
+                    </label>
+                    <label class="type-option-cart">
+                        <input type="radio" name="type_${item.id}" value="Фон" ${item.type === 'Фон' ? 'checked' : ''}>
+                        <span> Фон</span>
+                    </label>
+                </div>
+            `;
+        }
         
         cartItem.innerHTML = `
             <img class="cart-item-img" src="${item.img}" alt="${item.title}" onerror="this.src='img/gift.png'">
             <div class="cart-item-info">
                 <div class="cart-item-title">${escapeHtml(item.title)}</div>
                 ${genderHtml}
+                ${typeHtml}
                 <div class="cart-item-price">${item.price} мнт × ${item.quantity} = ${itemTotal} мнт</div>
             </div>
             <div class="cart-item-quantity">
@@ -354,6 +409,16 @@ function renderCart() {
             updateGender(itemId, newGender);
         });
     });
+
+    // Обработчики для выбора типа (Рамка/Фон)
+    document.querySelectorAll('.type-option-cart input').forEach(radio => {
+        radio.addEventListener('change', (e) => {
+            const name = e.target.name;
+            const itemId = name.replace('type_', '');
+            const newType = e.target.value;
+            updateType(itemId, newType);
+        });
+    });
 }
 
 function escapeHtml(text) {
@@ -372,14 +437,19 @@ function copyCartToClipboard() {
     let message = '🛒 *Мой заказ в AlterShop:*\n\n';
     let total = 0;
     
-    cart.forEach(item => {
+        cart.forEach(item => {
         const itemTotal = item.price * item.quantity;
         total += itemTotal;
-        let genderDisplay = '';
+        
+        let details = '';
         if (item.needsGender && item.gender && item.gender !== 'Не выбран') {
-            genderDisplay = ` (${item.gender})`;
+            details += ` (${item.gender})`;
         }
-        message += ` ${item.title}${genderDisplay} × ${item.quantity} = ${itemTotal} мнт\n`;
+        if (item.needsType && item.type && item.type !== 'Не выбран') {
+            details += ` [${item.type}]`;
+        }
+        
+        message += ` ${item.title}${details} × ${item.quantity} = ${itemTotal} мнт\n`;
     });
     
     message += `\n *Итого: ${total} мнт*`;
